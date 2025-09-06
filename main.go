@@ -82,10 +82,11 @@ type WeatherEngine struct {
 	updateTicker  *time.Ticker
 	ctx           context.Context
 	cancel        context.CancelFunc
+	provider      WeatherProvider
 }
 
 // NewWeatherEngine creates a new weather prediction engine
-func NewWeatherEngine() *WeatherEngine {
+func NewWeatherEngine(provider WeatherProvider) *WeatherEngine {
 	ctx, cancel := context.WithCancel(context.Background())
 	
 	logger := logrus.New()
@@ -101,6 +102,7 @@ func NewWeatherEngine() *WeatherEngine {
 		logger:      logger,
 		ctx:         ctx,
 		cancel:      cancel,
+		provider:    provider,
 	}
 }
 
