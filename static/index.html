@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌤️ Indonesian Weather Prediction Engine</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .header h1 {
+            color: #2c3e50;
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .header p {
+            color: #7f8c8d;
+            font-size: 1.1rem;
+        }
+        
+        .controls {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #2ecc71;
+            animation: pulse 2s infinite;
+        }
+        
+        .last-update {
+            color: #7f8c8d;
+            font-size: 0.9rem;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .container {
+            padding: 2rem;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .stats-overview {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1.5rem;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-label {
+            color: #7f8c8d;
+            font-size: 0.9rem;
+        }
+        
+        .weather-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+        
+        .weather-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 1.5rem;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .weather-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 35px rgba(0,0,0,0.15);
+        }
+        
+        .weather-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #3498db, #2ecc71, #f39c12, #e74c3c);
+        }
+        
+        .city-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        
+        .city-name {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        
+        .province {
+            font-size: 0.9rem;
+            color: #7f8c8d;
+        }
+        
+        .temperature {
+            font-size: 3rem;
+            font-weight: bold;
+            color: #e74c3c;
+            text-align: center;
+            margin: 1rem 0;
+        }
+        
+        .weather-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        
+        .info-item {
+            text-align: center;
+            padding: 0.5rem;
+            background: rgba(52, 152, 219, 0.1);
+            border-radius: 8px;
+        }
+        
+        .info-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #2c3e50;
+            display: block;
+        }
+        
+        .info-label {
+            font-size: 0.8rem;
+            color: #7f8c8d;
+            margin-top: 0.2rem;
+        }
+        
+        .description {
+            background: rgba(46, 204, 113, 0.1);
+            padding: 0.8rem;
+            border-radius: 8px;
+            text-align: center;
+            margin: 1rem 0;
+            color: #27ae60;
+            font-weight: 500;
+        }
+        
+        .prediction-section {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid #ecf0f1;
+        }
+        
+        .prediction-title {
+            font-size: 0.9rem;
+            color: #7f8c8d;
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .prediction-text {
+            color: #2c3e50;
+            font-weight: 500;
+            margin-bottom: 0.8rem;
+        }
+        
+        .rain-probability {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+        }
+        
+        .rain-bar {
+            width: 60%;
+            height: 8px;
+            background: #ecf0f1;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .rain-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3498db, #2980b9);
+            transition: width 0.5s ease;
+        }
+        
+        .alert-level {
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            text-align: center;
+            margin-top: 0.5rem;
+        }
+        
+        .alert-normal { background: #d5f4e6; color: #27ae60; }
+        .alert-hujan-ringan { background: #dbeafe; color: #3b82f6; }
+        .alert-hujan-lebat { background: #fef3c7; color: #d97706; }
+        .alert-cuaca-panas { background: #fecaca; color: #dc2626; }
+        .alert-panas-ekstrem { background: #dc2626; color: white; }
+        .alert-angin-kencang { background: #c7d2fe; color: #4338ca; }
+        .alert-potensi-badai { background: #991b1b; color: white; }
+        .alert-gerah-tinggi { background: #fed7aa; color: #ea580c; }
+        
+        .timestamp {
+            font-size: 0.8rem;
+            color: #95a5a6;
+            text-align: center;
+            margin-top: 1rem;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 3rem;
+            color: white;
+            font-size: 1.2rem;
+        }
+        
+        .error {
+            background: #e74c3c;
+            color: white;
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1rem 0;
+            text-align: center;
+        }
+        
+        @media (max-width: 768px) {
+            .container { padding: 1rem; }
+            .weather-grid { grid-template-columns: 1fr; }
+            .header h1 { font-size: 1.5rem; }
+            .controls { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🌤️ Indonesian Weather Prediction Engine</h1>
+        <p>Real-time weather monitoring and prediction for Indonesian cities</p>
+    </div>
+    
+    <div class="controls">
+        <div class="status">
+            <div class="status-indicator" id="statusIndicator"></div>
+            <span id="connectionStatus">Connecting...</span>
+        </div>
+        <div class="last-update" id="lastUpdate">Last update: Loading...</div>
+    </div>
+    
+    <div class="container">
+        <div class="stats-overview" id="statsOverview">
+            <div class="stat-card">
+                <div class="stat-value" id="totalCities">-</div>
+                <div class="stat-label">Cities Monitored</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="avgTemp">-°C</div>
+                <div class="stat-label">Average Temperature</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="avgHumidity">-%</div>
+                <div class="stat-label">Average Humidity</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="rainAlerts">-</div>
+                <div class="stat-label">Rain Alerts</div>
+            </div>
+        </div>
+        
+        <div class="loading" id="loading">
+            ⏳ Loading weather data...
+        </div>
+        
+        <div class="weather-grid" id="weatherGrid" style="display: none;">
+        </div>
+    </div>
+
+    <script>
+        class WeatherDashboard {
+            constructor() {
+                this.weatherData = new Map();
+                this.socket = null;
+                this.reconnectAttempts = 0;
+                this.maxReconnectAttempts = 5;
+                this.reconnectDelay = 3000;
+                
+                this.init();
+            }
+            
+            init() {
+                this.connectWebSocket();
+                this.fetchInitialData();
+            }
+            
+            connectWebSocket() {
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//${window.location.host}/ws`;
+                
+                try {
+                    this.socket = new WebSocket(wsUrl);
+                    
+                    this.socket.onopen = () => {
+                        console.log('WebSocket connected');
+                        this.updateConnectionStatus('Connected', true);
+                        this.reconnectAttempts = 0;
+                    };
+                    
+                    this.socket.onmessage = (event) => {
+                        try {
+                            const prediction = JSON.parse(event.data);
+                            this.updateWeatherData(prediction);
+                        } catch (error) {
+                            console.error('Error parsing WebSocket message:', error);
+                        }
+                    };
+                    
+                    this.socket.onclose = () => {
+                        console.log('WebSocket disconnected');
+                        this.updateConnectionStatus('Disconnected', false);
+                        this.attemptReconnect();
+                    };
+                    
+                    this.socket.onerror = (error) => {
+                        console.error('WebSocket error:', error);
+                        this.updateConnectionStatus('Connection Error', false);
+                    };
+                } catch (error) {
+                    console.error('Failed to create WebSocket:', error);
+                    this.updateConnectionStatus('Connection Failed', false);
+                }
+            }
+            
+            attemptReconnect() {
+                if (this.reconnectAttempts < this.maxReconnectAttempts) {
+                    this.reconnectAttempts++;
+                    this.updateConnectionStatus(`Reconnecting (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`, false);
+                    
+                    setTimeout(() => {
+                        this.connectWebSocket();
+                    }, this.reconnectDelay);
+                } else {
+                    this.updateConnectionStatus('Connection Failed', false);
+                }
+            }
+            
+            async fetchInitialData() {
+                try {
+                    const response = await fetch('/api/predictions');
+                    const data = await response.json();
+                    
+                    if (data.status === 'success') {
+                        Object.values(data.data).forEach(prediction => {
+                            this.updateWeatherData(prediction);
+                        });
+                        
+                        document.getElementById('loading').style.display = 'none';
+                        document.getElementById('weatherGrid').style.display = 'grid';
+                    }
+                } catch (error) {
+                    console.error('Error fetching initial data:', error);
+                    this.showError('Failed to load weather data');
+                }
+            }
+            
+            updateWeatherData(prediction) {
+                const cityId = prediction.current_weather.city_id;
+                this.weatherData.set(cityId, prediction);
+                
+                this.renderWeatherCard(prediction);
+                this.updateStats();
+                this.updateLastUpdate();
+            }
+            
+            renderWeatherCard(prediction) {
+                const weather = prediction.current_weather;
+                const cityId = weather.city_id;
+                
+                let card = document.getElementById(`card-${cityId}`);
+                if (!card) {
+                    card = document.createElement('div');
+                    card.id = `card-${cityId}`;
+                    card.className = 'weather-card';
+                    document.getElementById('weatherGrid').appendChild(card);
+                }
+                
+                const alertClass = this.getAlertClass(prediction.alert_level);
+                
+                card.innerHTML = `
+                    <div class="city-header">
+                        <div>
+                            <div class="city-name">${weather.city_name}</div>
+                            <div class="province">${weather.province}</div>
+                        </div>
+                    </div>
+                    
+                    <div class="temperature">${weather.temperature.toFixed(1)}°C</div>
+                    
+                    <div class="description">${weather.description}</div>
+                    
+                    <div class="weather-info">
+                        <div class="info-item">
+                            <span class="info-value">${weather.humidity.toFixed(1)}%</span>
+                            <div class="info-label">Kelembaban</div>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-value">${weather.wind_speed.toFixed(1)} km/h</span>
+                            <div class="info-label">Angin</div>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-value">${weather.pressure.toFixed(1)} hPa</span>
+                            <div class="info-label">Tekanan</div>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-value">${weather.temp_trend || '-'}</span>
+                            <div class="info-label">Trend Suhu</div>
+                        </div>
+                    </div>
+                    
+                    <div class="prediction-section">
+                        <div class="prediction-title">Perkiraan</div>
+                        <div class="prediction-text">${prediction.short_term_forecast}</div>
+                        
+                        <div class="rain-probability">
+                            <span>Hujan: ${prediction.rain_chance.toFixed(1)}%</span>
+                            <div class="rain-bar">
+                                <div class="rain-fill" style="width: ${prediction.rain_chance}%"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="alert-level ${alertClass}">${prediction.alert_level}</div>
+                    </div>
+                    
+                    <div class="timestamp">
+                        ${new Date(weather.timestamp).toLocaleString('id-ID')}
+                    </div>
+                `;
+            }
+            
+            getAlertClass(alertLevel) {
+                const level = alertLevel.toLowerCase().replace(/\s+/g, '-');
+                return `alert-${level}`;
+            }
+            
+            updateStats() {
+                const predictions = Array.from(this.weatherData.values());
+                if (predictions.length === 0) return;
+                
+                const totalCities = predictions.length;
+                const avgTemp = predictions.reduce((sum, p) => sum + p.current_weather.temperature, 0) / totalCities;
+                const avgHumidity = predictions.reduce((sum, p) => sum + p.current_weather.humidity, 0) / totalCities;
+                const rainAlerts = predictions.filter(p => p.rain_chance > 50).length;
+                
+                document.getElementById('totalCities').textContent = totalCities;
+                document.getElementById('avgTemp').textContent = `${avgTemp.toFixed(1)}°C`;
+                document.getElementById('avgHumidity').textContent = `${avgHumidity.toFixed(1)}%`;
+                document.getElementById('rainAlerts').textContent = rainAlerts;
+            }
+            
+            updateConnectionStatus(status, isConnected) {
+                const statusElement = document.getElementById('connectionStatus');
+                const indicatorElement = document.getElementById('statusIndicator');
+                
+                statusElement.textContent = status;
+                indicatorElement.style.background = isConnected ? '#2ecc71' : '#e74c3c';
+            }
+            
+            updateLastUpdate() {
+                document.getElementById('lastUpdate').textContent = 
+                    `Last update: ${new Date().toLocaleString('id-ID')}`;
+            }
+            
+            showError(message) {
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error';
+                errorDiv.textContent = message;
+                
+                const container = document.getElementById('weatherGrid');
+                container.parentNode.insertBefore(errorDiv, container);
+                
+                setTimeout(() => {
+                    errorDiv.remove();
+                }, 5000);
+            }
+        }
+        
+        // Initialize dashboard when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new WeatherDashboard();
+        });
+    </script>
+</body>
+</html>
