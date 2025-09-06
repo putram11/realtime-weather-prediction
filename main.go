@@ -248,30 +248,23 @@ func (we *WeatherEngine) FetchAllWeatherData() {
 	we.logger.Infof("✅ Updated weather data for %d cities", len(newWeatherData))
 }
 
-// fetchCityWeather simulates fetching weather data for a city
-// In production, this would call actual weather APIs like OpenWeatherMap or BMKG
+// fetchCityWeather fetches weather data for a city using the configured provider
 func (we *WeatherEngine) fetchCityWeather(cityID, cityName, province string, lat, lon float64) WeatherData {
-	// Simulate API call delay
-	time.Sleep(time.Duration(100+cityID[0]%100) * time.Millisecond)
-	
-	// Generate realistic weather data based on Indonesian climate patterns
-	baseTemp := we.generateRealisticTemperature(cityName, province)
-	humidity := we.generateRealisticHumidity(cityName, province)
-	windSpeed := we.generateRealisticWindSpeed()
-	pressure := we.generateRealisticPressure()
-	description := we.generateWeatherDescription(baseTemp, humidity, windSpeed)
-	
-	return WeatherData{
-		CityID:      cityID,
-		CityName:    cityName,
-		Province:    province,
-		Temperature: baseTemp,
-		Humidity:    humidity,
-		WindSpeed:   windSpeed,
-		Pressure:    pressure,
-		Description: description,
-		Timestamp:   time.Now(),
+	weather, err := we.provider.FetchWeather(lat, lon, cityName)
+	if err != nil {
+		we.logger.WithError(err).Errorf("Failed to fetch weather for %s", cityName)
+		// Return mock data as fallback
+		mockProvider := NewMockWeatherProvider()
+		weather, _ = mockProvider.FetchWeather(lat, lon, cityName)
 	}
+	
+	// Set additional fields
+	weather.CityID = cityID
+	weather.CityName = cityName
+	weather.Province = province
+	weather.Timestamp = time.Now()
+	
+	return weather
 }
 
 // HTTP Handlers
