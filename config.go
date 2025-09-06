@@ -8,33 +8,33 @@ import (
 
 // Config holds application configuration
 type Config struct {
-	OpenWeatherAPIKey      string
-	ServerPort             string
-	ServerHost             string
-	WeatherUpdateInterval  time.Duration
+	OpenWeatherAPIKey        string
+	ServerPort               string
+	ServerHost               string
+	WeatherUpdateInterval    time.Duration
 	PredictionUpdateInterval time.Duration
-	LogLevel               string
-	LogFormat              string
-	WeatherProvider        string
-	MaxConcurrentRequests  int
-	RequestTimeout         time.Duration
+	LogLevel                 string
+	LogFormat                string
+	WeatherProvider          string
+	MaxConcurrentRequests    int
+	RequestTimeout           time.Duration
 }
 
 // LoadConfig loads configuration from environment variables
 func LoadConfig() *Config {
 	config := &Config{
-		OpenWeatherAPIKey:      getEnv("OPENWEATHER_API_KEY", ""),
-		ServerPort:             getEnv("SERVER_PORT", "8080"),
-		ServerHost:             getEnv("SERVER_HOST", "localhost"),
-		WeatherUpdateInterval:  getDurationEnv("WEATHER_UPDATE_INTERVAL", 2*time.Minute),
+		OpenWeatherAPIKey:        getEnv("OPENWEATHER_API_KEY", ""),
+		ServerPort:               getEnv("SERVER_PORT", "8080"),
+		ServerHost:               getEnv("SERVER_HOST", "localhost"),
+		WeatherUpdateInterval:    getDurationEnv("WEATHER_UPDATE_INTERVAL", 2*time.Minute),
 		PredictionUpdateInterval: getDurationEnv("PREDICTION_UPDATE_INTERVAL", 5*time.Minute),
-		LogLevel:               getEnv("LOG_LEVEL", "info"),
-		LogFormat:              getEnv("LOG_FORMAT", "json"),
-		WeatherProvider:        getEnv("WEATHER_PROVIDER", "mock"),
-		MaxConcurrentRequests:  getIntEnv("MAX_CONCURRENT_REQUESTS", 10),
-		RequestTimeout:         getDurationEnv("REQUEST_TIMEOUT", 10*time.Second),
+		LogLevel:                 getEnv("LOG_LEVEL", "info"),
+		LogFormat:                getEnv("LOG_FORMAT", "json"),
+		WeatherProvider:          getEnv("WEATHER_PROVIDER", "mock"),
+		MaxConcurrentRequests:    getIntEnv("MAX_CONCURRENT_REQUESTS", 10),
+		RequestTimeout:           getDurationEnv("REQUEST_TIMEOUT", 10*time.Second),
 	}
-	
+
 	return config
 }
 

@@ -62,27 +62,27 @@ func NewOpenWeatherMapProvider(apiKey string) *OpenWeatherMapProvider {
 func (owm *OpenWeatherMapProvider) FetchWeather(lat, lon float64, cityName string) (WeatherData, error) {
 	url := fmt.Sprintf("%s?lat=%f&lon=%f&appid=%s&units=metric&lang=id",
 		owm.config.BaseURL, lat, lon, owm.config.APIKey)
-	
+
 	resp, err := owm.client.Get(url)
 	if err != nil {
 		return WeatherData{}, fmt.Errorf("failed to fetch weather: %w", err)
 	}
 	defer resp.Body.Close()
-	
+
 	if resp.StatusCode != http.StatusOK {
 		return WeatherData{}, fmt.Errorf("weather API returned status %d", resp.StatusCode)
 	}
-	
+
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return WeatherData{}, fmt.Errorf("failed to read response: %w", err)
 	}
-	
+
 	var owmResp OpenWeatherMapResponse
 	if err := json.Unmarshal(body, &owmResp); err != nil {
 		return WeatherData{}, fmt.Errorf("failed to parse response: %w", err)
 	}
-	
+
 	// Convert OpenWeatherMap response to our WeatherData format
 	weather := WeatherData{
 		CityName:    cityName,
@@ -92,11 +92,11 @@ func (owm *OpenWeatherMapProvider) FetchWeather(lat, lon float64, cityName strin
 		WindSpeed:   owmResp.Wind.Speed * 3.6, // Convert m/s to km/h
 		Timestamp:   time.Now(),
 	}
-	
+
 	if len(owmResp.Weather) > 0 {
 		weather.Description = owmResp.Weather[0].Description
 	}
-	
+
 	return weather, nil
 }
 
@@ -117,10 +117,10 @@ func NewMockWeatherProvider() *MockWeatherProvider {
 func (mock *MockWeatherProvider) FetchWeather(lat, lon float64, cityName string) (WeatherData, error) {
 	// Simulate API delay
 	time.Sleep(100 * time.Millisecond)
-	
+
 	// Use the existing realistic data generation
 	engine := &WeatherEngine{}
-	
+
 	// Find province for this city
 	province := "Unknown"
 	for _, city := range IndonesianCities {
@@ -129,13 +129,13 @@ func (mock *MockWeatherProvider) FetchWeather(lat, lon float64, cityName string)
 			break
 		}
 	}
-	
+
 	baseTemp := engine.generateRealisticTemperature(cityName, province)
 	humidity := engine.generateRealisticHumidity(cityName, province)
 	windSpeed := engine.generateRealisticWindSpeed()
 	pressure := engine.generateRealisticPressure()
 	description := engine.generateWeatherDescription(baseTemp, humidity, windSpeed)
-	
+
 	return WeatherData{
 		CityName:    cityName,
 		Province:    province,

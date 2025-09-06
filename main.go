@@ -24,11 +24,11 @@ type WeatherData struct {
 	Pressure    float64   `json:"pressure"`
 	Description string    `json:"description"`
 	Timestamp   time.Time `json:"timestamp"`
-	
+
 	// Prediction fields
-	TempTrend      string  `json:"temp_trend"`
+	TempTrend       string  `json:"temp_trend"`
 	RainProbability float64 `json:"rain_probability"`
-	Prediction     string  `json:"prediction"`
+	Prediction      string  `json:"prediction"`
 }
 
 // WeatherPrediction contains processed weather prediction
@@ -71,39 +71,48 @@ var IndonesianCities = []struct {
 
 // WeatherEngine manages the real-time weather prediction system
 type WeatherEngine struct {
-	cities        []WeatherData
-	predictions   map[string]WeatherPrediction
-	clients       map[*websocket.Conn]bool
-	broadcast     chan WeatherPrediction
-	register      chan *websocket.Conn
-	unregister    chan *websocket.Conn
-	mu            sync.RWMutex
-	logger        *logrus.Logger
-	updateTicker  *time.Ticker
-	ctx           context.Context
-	cancel        context.CancelFunc
-	provider      WeatherProvider
+	cities         []WeatherData
+	predictions    map[string]WeatherPrediction
+	clients        map[*websocket.Conn]bool
+	broadcast      chan WeatherPrediction
+	register       chan *websocket.Conn
+	unregister     chan *websocket.Conn
+	mu             sync.RWMutex
+	logger         *logrus.Logger
+	updateTicker   *time.Ticker
+	ctx            context.Context
+	cancel         context.CancelFunc
+	provider       WeatherProvider
+	config         *Config
+	updateInterval time.Duration
 }
 
 // NewWeatherEngine creates a new weather prediction engine
 func NewWeatherEngine(provider WeatherProvider) *WeatherEngine {
 	ctx, cancel := context.WithCancel(context.Background())
-	
+
 	logger := logrus.New()
 	logger.SetFormatter(&logrus.JSONFormatter{})
-	
+
 	return &WeatherEngine{
-		cities:      make([]WeatherData, 0),
-		predictions: make(map[string]WeatherPrediction),
-		clients:     make(map[*websocket.Conn]bool),
-		broadcast:   make(chan WeatherPrediction),
-		register:    make(chan *websocket.Conn),
-		unregister:  make(chan *websocket.Conn),
-		logger:      logger,
-		ctx:         ctx,
-		cancel:      cancel,
-		provider:    provider,
+		cities:         make([]WeatherData, 0),
+		predictions:    make(map[string]WeatherPrediction),
+		clients:        make(map[*websocket.Conn]bool),
+		broadcast:      make(chan WeatherPrediction),
+		register:       make(chan *websocket.Conn),
+		unregister:     make(chan *websocket.Conn),
+		logger:         logger,
+		ctx:            ctx,
+		cancel:         cancel,
+		provider:       provider,
+		config:         LoadConfig(),
+		updateInterval: 2 * time.Minute,
 	}
+}
+
+// SetUpdateInterval sets the weather update interval
+func (we *WeatherEngine) SetUpdateInterval(interval time.Duration) {
+	we.updateInterval = interval
 }
 
 var upgrader = websocket.Upgrader{
@@ -113,69 +122,89 @@ var upgrader = websocket.Upgrader{
 }
 
 func main() {
-	// Initialize weather provider
-	// Check for OpenWeatherMap API key in environment
-	// For demo purposes, we'll use mock provider
-	provider := NewMockWeatherProvider()
-	
+	// Load configuration
+	config := LoadConfig()
+
+	// Initialize weather provider based on configuration
+	var provider WeatherProvider
+	switch config.WeatherProvider {
+	case "openweathermap":
+		if config.OpenWeatherAPIKey != "" {
+			provider = NewOpenWeatherMapProvider(config.OpenWeatherAPIKey)
+		} else {
+			provider = NewMockWeatherProvider()
+		}
+	case "bmkg":
+		provider = NewBMKGProvider()
+	default:
+		provider = NewMockWeatherProvider()
+	}
+
 	engine := NewWeatherEngine(provider)
-	
+
+	// Update the ticker interval based on config
+	engine.SetUpdateInterval(config.WeatherUpdateInterval)
+
 	// Start the weather engine
 	go engine.Run()
-	
+
 	// Setup HTTP routes
 	r := mux.NewRouter()
-	
+
 	// API endpoints
 	r.HandleFunc("/api/weather", engine.GetAllWeather).Methods("GET")
 	r.HandleFunc("/api/weather/{cityId}", engine.GetCityWeather).Methods("GET")
 	r.HandleFunc("/api/predictions", engine.GetAllPredictions).Methods("GET")
 	r.HandleFunc("/api/predictions/{cityId}", engine.GetCityPrediction).Methods("GET")
-	
+	r.HandleFunc("/api/config", engine.GetConfig).Methods("GET")
+
 	// WebSocket endpoint for real-time updates
 	r.HandleFunc("/ws", engine.HandleWebSocket)
-	
+
 	// Static dashboard (simple HTML interface)
 	r.PathPrefix("/").Handler(http.FileServer(http.Dir("./static/")))
-	
-	engine.logger.Info("🚀 Weather Prediction Engine started on :8080")
-	engine.logger.Info("📊 Dashboard: http://localhost:8080")
-	engine.logger.Info("🔌 WebSocket: ws://localhost:8080/ws")
-	engine.logger.Info("🌤️  API: http://localhost:8080/api/weather")
+
+	serverAddr := ":" + config.ServerPort
+
+	engine.logger.Info("🚀 Weather Prediction Engine started on " + serverAddr)
+	engine.logger.Info("📊 Dashboard: http://localhost:" + config.ServerPort)
+	engine.logger.Info("🔌 WebSocket: ws://localhost:" + config.ServerPort + "/ws")
+	engine.logger.Info("🌤️  API: http://localhost:" + config.ServerPort + "/api/weather")
 	engine.logger.Infof("🌍 Weather Provider: %s", provider.GetProviderName())
-	
-	log.Fatal(http.ListenAndServe(":8080", r))
+	engine.logger.Infof("⏱️  Update Interval: %v", config.WeatherUpdateInterval)
+
+	log.Fatal(http.ListenAndServe(serverAddr, r))
 }
 
 // Run starts the main weather engine loop
 func (we *WeatherEngine) Run() {
-	// Start periodic weather updates
-	we.updateTicker = time.NewTicker(2 * time.Minute) // Update every 2 minutes
+	// Start periodic weather updates using the configured interval
+	we.updateTicker = time.NewTicker(we.updateInterval)
 	defer we.updateTicker.Stop()
-	
+
 	// Initial weather fetch
 	go we.FetchAllWeatherData()
-	
+
 	for {
 		select {
 		case <-we.ctx.Done():
 			return
-			
+
 		case <-we.updateTicker.C:
 			we.logger.Info("🔄 Updating weather data for all cities...")
 			go we.FetchAllWeatherData()
-			
+
 		case client := <-we.register:
 			we.clients[client] = true
 			we.logger.Info("📱 New WebSocket client connected")
-			
+
 		case client := <-we.unregister:
 			if _, ok := we.clients[client]; ok {
 				delete(we.clients, client)
 				client.Close()
 				we.logger.Info("📱 WebSocket client disconnected")
 			}
-			
+
 		case prediction := <-we.broadcast:
 			for client := range we.clients {
 				err := client.WriteJSON(prediction)
@@ -193,10 +222,10 @@ func (we *WeatherEngine) Run() {
 func (we *WeatherEngine) FetchAllWeatherData() {
 	var wg sync.WaitGroup
 	weatherChan := make(chan WeatherData, len(IndonesianCities))
-	
+
 	// Worker pool for concurrent API calls
 	semaphore := make(chan struct{}, 10) // Limit to 10 concurrent requests
-	
+
 	for _, city := range IndonesianCities {
 		wg.Add(1)
 		go func(cityInfo struct {
@@ -207,44 +236,44 @@ func (we *WeatherEngine) FetchAllWeatherData() {
 			Lon      float64
 		}) {
 			defer wg.Done()
-			
-			semaphore <- struct{}{} // Acquire semaphore
+
+			semaphore <- struct{}{}        // Acquire semaphore
 			defer func() { <-semaphore }() // Release semaphore
-			
+
 			weather := we.fetchCityWeather(cityInfo.ID, cityInfo.Name, cityInfo.Province, cityInfo.Lat, cityInfo.Lon)
 			weatherChan <- weather
-			
+
 		}(city)
 	}
-	
+
 	go func() {
 		wg.Wait()
 		close(weatherChan)
 	}()
-	
+
 	// Collect results and process predictions
 	var newWeatherData []WeatherData
 	for weather := range weatherChan {
 		newWeatherData = append(newWeatherData, weather)
-		
+
 		// Generate prediction for this city
 		prediction := we.generatePrediction(weather)
-		
+
 		we.mu.Lock()
 		we.predictions[weather.CityID] = prediction
 		we.mu.Unlock()
-		
+
 		// Broadcast update to WebSocket clients
 		select {
 		case we.broadcast <- prediction:
 		default:
 		}
 	}
-	
+
 	we.mu.Lock()
 	we.cities = newWeatherData
 	we.mu.Unlock()
-	
+
 	we.logger.Infof("✅ Updated weather data for %d cities", len(newWeatherData))
 }
 
@@ -257,13 +286,13 @@ func (we *WeatherEngine) fetchCityWeather(cityID, cityName, province string, lat
 		mockProvider := NewMockWeatherProvider()
 		weather, _ = mockProvider.FetchWeather(lat, lon, cityName)
 	}
-	
+
 	// Set additional fields
 	weather.CityID = cityID
 	weather.CityName = cityName
 	weather.Province = province
 	weather.Timestamp = time.Now()
-	
+
 	return weather
 }
 
@@ -271,7 +300,7 @@ func (we *WeatherEngine) fetchCityWeather(cityID, cityName, province string, lat
 func (we *WeatherEngine) GetAllWeather(w http.ResponseWriter, r *http.Request) {
 	we.mu.RLock()
 	defer we.mu.RUnlock()
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"status": "success",
@@ -283,10 +312,10 @@ func (we *WeatherEngine) GetAllWeather(w http.ResponseWriter, r *http.Request) {
 func (we *WeatherEngine) GetCityWeather(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	cityID := vars["cityId"]
-	
+
 	we.mu.RLock()
 	defer we.mu.RUnlock()
-	
+
 	for _, city := range we.cities {
 		if city.CityID == cityID {
 			w.Header().Set("Content-Type", "application/json")
@@ -297,14 +326,14 @@ func (we *WeatherEngine) GetCityWeather(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	
+
 	http.Error(w, "City not found", http.StatusNotFound)
 }
 
 func (we *WeatherEngine) GetAllPredictions(w http.ResponseWriter, r *http.Request) {
 	we.mu.RLock()
 	defer we.mu.RUnlock()
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"status": "success",
@@ -315,16 +344,16 @@ func (we *WeatherEngine) GetAllPredictions(w http.ResponseWriter, r *http.Reques
 func (we *WeatherEngine) GetCityPrediction(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	cityID := vars["cityId"]
-	
+
 	we.mu.RLock()
 	prediction, exists := we.predictions[cityID]
 	we.mu.RUnlock()
-	
+
 	if !exists {
 		http.Error(w, "Prediction not found", http.StatusNotFound)
 		return
 	}
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"status": "success",
@@ -338,21 +367,21 @@ func (we *WeatherEngine) HandleWebSocket(w http.ResponseWriter, r *http.Request)
 		we.logger.Error("WebSocket upgrade error:", err)
 		return
 	}
-	
+
 	we.register <- conn
-	
+
 	// Send current data to new client
 	we.mu.RLock()
 	for _, prediction := range we.predictions {
 		conn.WriteJSON(prediction)
 	}
 	we.mu.RUnlock()
-	
+
 	// Handle client disconnection
 	defer func() {
 		we.unregister <- conn
 	}()
-	
+
 	// Keep connection alive
 	for {
 		_, _, err := conn.ReadMessage()
@@ -360,4 +389,24 @@ func (we *WeatherEngine) HandleWebSocket(w http.ResponseWriter, r *http.Request)
 			break
 		}
 	}
+}
+
+// GetConfig returns engine configuration information
+func (we *WeatherEngine) GetConfig(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	configInfo := map[string]interface{}{
+		"provider_name":      we.provider.GetProviderName(),
+		"update_interval":    we.updateInterval.String(),
+		"total_cities":       len(IndonesianCities),
+		"active_connections": len(we.clients),
+		"server_time":        time.Now().Format(time.RFC3339),
+		"cities_monitored":   len(we.cities),
+		"predictions_cached": len(we.predictions),
+	}
+
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status": "success",
+		"data":   configInfo,
+	})
 }
