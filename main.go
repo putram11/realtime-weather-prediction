@@ -113,7 +113,12 @@ var upgrader = websocket.Upgrader{
 }
 
 func main() {
-	engine := NewWeatherEngine()
+	// Initialize weather provider
+	// Check for OpenWeatherMap API key in environment
+	// For demo purposes, we'll use mock provider
+	provider := NewMockWeatherProvider()
+	
+	engine := NewWeatherEngine(provider)
 	
 	// Start the weather engine
 	go engine.Run()
@@ -137,6 +142,7 @@ func main() {
 	engine.logger.Info("📊 Dashboard: http://localhost:8080")
 	engine.logger.Info("🔌 WebSocket: ws://localhost:8080/ws")
 	engine.logger.Info("🌤️  API: http://localhost:8080/api/weather")
+	engine.logger.Infof("🌍 Weather Provider: %s", provider.GetProviderName())
 	
 	log.Fatal(http.ListenAndServe(":8080", r))
 }
